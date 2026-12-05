@@ -1,18 +1,54 @@
-# OpsGuard Monitor
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/header-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/header-light.svg" />
+  <img src="assets/header-dark.svg" alt="OpsGuard Monitor" width="100%" />
+</picture>
 
-Dashboard pencatatan insiden operasional dan analitik downtime berbasis **Google Apps Script**, **Chart.js**, dan **Leaflet** (OpenStreetMap).
+<p align="center">
+  <a href="#preview">Preview</a> &nbsp;·&nbsp;
+  <a href="#alur-data--sinkronisasi">Arsitektur</a> &nbsp;·&nbsp;
+  <a href="#konfigurasi-script-properties">Konfigurasi</a> &nbsp;·&nbsp;
+  <a href="#deploy">Deploy</a>
+</p>
 
-Data disimpan per tahun pada tab `DATA_INSIDEN_<YEAR>` (19 kolom) di Google Sheets. Skema ini sama persis dengan modul Incident Auto-Recap di [`wa-ops-bot-suite`](https://github.com/MeksWo/wa-ops-bot-suite), jadi laporan yang masuk dari chat WhatsApp bisa langsung terbaca di dashboard ini.
+Dashboard pencatatan insiden operasional dan analitik downtime berbasis **Google Apps Script**, **Chart.js**, dan **Leaflet** (OpenStreetMap). Data disimpan per tahun pada tab `DATA_INSIDEN_<YEAR>` (19 kolom) yang juga dipakai langsung oleh modul Incident Auto-Recap di [`wa-ops-bot-suite`](https://github.com/MeksWo/wa-ops-bot-suite).
 
-![OpsGuard Monitor](assets/preview.png)
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Multi-Chart Analytics (Chart.js)</strong><br />
+      Ganti tampilan Bar, Doughnut, dan Pie secara langsung berdasarkan tim penanganan (<code>UNIT_TIM</code>) maupun kategori akar masalah.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Import Teks WhatsApp (<code>Import WA</code>)</strong><br />
+      Tempel laporan mentah <code>INFO INSIDEN</code> atau format garis miring untuk mengekstrak tanggal, zona, tag aset (<code>SERVER</code>, <code>ROUTER</code>, <code>SWITCH</code>, <code>HVAC</code>, <code>UPS</code>, <code>CCTV</code>, <code>NODE</code>), dan penyebab gangguan.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Pemilih Lokasi Leaflet + OSM</strong><br />
+      Cari titik lokasi lewat Nominatim, ambil koordinat GPS browser, dan simpan tautan langsung ke Google Maps.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Partisi Tahunan &amp; <code>LockService</code></strong><br />
+      Membaca lintas tab (<code>DATA_INSIDEN_2026</code>, <code>2025</code>), membuat header 19 kolom otomatis saat penulisan pertama, dan mengunci proses simpan/hapus massal.
+    </td>
+  </tr>
+</table>
 
-## Ringkasan Fitur
+## Preview
 
-- **Grafik interaktif (Chart.js):** tampilan Bar, Doughnut, dan Pie berdasarkan tim penanganan (`UNIT_TIM`) serta kategori penyebab gangguan.
-- **Import teks WhatsApp (`Import WA`):** tempel laporan mentah berformat `INFO INSIDEN` atau baris berpemisah `/` untuk mengekstrak tanggal, zona, tag aset (`SERVER`, `ROUTER`, `SWITCH`, `HVAC`, `UPS`, `CCTV`, `NODE`), dan akar masalah secara otomatis.
-- **Pemilih koordinat peta (Leaflet + OSM):** cari lokasi lewat Nominatim, ambil koordinat dari browser, dan simpan tautan langsung ke Google Maps.
-- **Partisi tahunan & `LockService`:** membaca lintas tab tahun (`DATA_INSIDEN_2026`, `DATA_INSIDEN_2025`), membuat header 19 kolom otomatis saat penulisan pertama, dan mengunci proses simpan/hapus massal agar tidak bentrok.
-- **Foto & ekspor:** foto lapangan dikompresi ke JPEG `480px` di Google Drive; rekap bisa diekspor ke PDF landscape maupun CSV.
+<p align="center">
+  <img src="assets/preview.png" alt="OpsGuard Monitor Dashboard Preview" width="100%" />
+</p>
+
+## Alur Data & Sinkronisasi
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/flow-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/flow-light.svg" />
+  <img src="assets/flow-dark.svg" alt="OpsGuard Monitor Data & Sync Pipeline" width="100%" />
+</picture>
 
 ## Konfigurasi (`Script Properties`)
 
@@ -22,13 +58,14 @@ Atur di **Project Settings → Script Properties** Google Apps Script:
 | :--- | :---: | :--- | :--- |
 | `SPREADSHEET_URL` | Ya | `https://docs.google.com/spreadsheets/d/...` | URL Google Sheets target (bisa disamakan dengan `wa-ops-bot-suite`) |
 | `SPREADSHEET_ID` | Opsional | `1AbC...xyz` | Alternatif jika `SPREADSHEET_URL` tidak diisi |
-| `PHOTO_FOLDER_NAME` | Tidak | `FOTO_INSIDEN` | Nama folder Google Drive untuk foto insiden |
+| `PHOTO_FOLDER_NAME` | Tidak | `FOTO_INSIDEN` | Nama folder Google Drive untuk foto insiden terkompresi `480px` |
 
-## Struktur Repo
+<details>
+<summary><strong>Struktur Repo &amp; Data Contoh (Dummy)</strong></summary>
 
 ```text
 opsguard-monitor/
-├── assets/preview.png
+├── assets/
 ├── sample-data/
 │   └── DATA_INSIDEN_2026.csv   # Contoh skema 19 kolom (data dummy)
 ├── src/
@@ -37,13 +74,17 @@ opsguard-monitor/
 └── appsscript.json
 ```
 
+</details>
+
 ## Deploy
 
 1. Siapkan Google Spreadsheet (atau pakai Spreadsheet yang sama dengan `wa-ops-bot-suite`).
-2. Buat project di [script.google.com](https://script.google.com/) dan masukkan file dari folder `src/` beserta `appsscript.json` (bisa juga lewat `clasp push` dengan `--rootDir src`).
+2. Buat project di [script.google.com](https://script.google.com/) dan masukkan file dari `src/` beserta `appsscript.json` (atau pakai `clasp push` dengan `--rootDir src`).
 3. Tambahkan `SPREADSHEET_URL` (atau `SPREADSHEET_ID`) di **Project Settings → Script Properties**.
 4. Deploy sebagai **Web app** (*Execute as: Me*).
 
-## License
+---
 
-[MIT](LICENSE)
+<p align="center">
+  <sub><a href="LICENSE">MIT License</a> · <a href="https://github.com/MeksWo">github.com/MeksWo</a></sub>
+</p>
