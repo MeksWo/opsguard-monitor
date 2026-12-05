@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>OpsGuard Monitor • Dashboard Monitoring Insiden</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js" defer></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .text-brand-teal { color: #0D9488; } .bg-brand-teal { background-color: #0D9488; }
+    .card-brand-hero { background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%); color: white; border: none; box-shadow: 0 12px 20px -8px rgba(13, 148, 136, 0.35); }
+    .card-clean { background: #ffffff; border-radius: 1rem; box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.03), 0 2px 4px -1px rgba(0, 0, 0, 0.02); overflow: hidden; border: 1px solid #e2e8f0; }
+    .card-header { padding: 1.25rem 1.5rem; border-bottom: 1px solid #f1f5f9; background: #ffffff; }
+    
+    .tab-btn { color: rgba(255, 255, 255, 0.85); }
+    .tab-btn.active { background-color: rgba(255, 255, 255, 0.2); color: #ffffff; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+    .tab-btn:hover:not(.active) { background-color: rgba(255, 255, 255, 0.1); color: #ffffff; }
+    
+    .no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .loader { border: 3px solid rgba(255,255,255,0.3); border-top: 3px solid currentColor; border-radius: 50%; width: 22px; height: 22px; animation: spin 1s linear infinite; display: inline-block; vertical-align: middle; }
+    .loader-dark { border-color: #e2e8f0; border-top-color: #0D9488; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .form-input { width: 100%; padding: 0.85rem 1.15rem; border: 2px solid #e2e8f0; border-radius: 0.75rem; font-size: 0.875rem; font-weight: 600; outline: none; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); background: #f8fafc; color: #0f172a; }
+    .form-input:focus { border-color: #0D9488; background: #ffffff; box-shadow: 0 0 0 4px rgba(13,148,136,0.14); }
+    .form-input:disabled { opacity: 0.6; cursor: not-allowed; }
+    .form-label { display: block; font-size: 0.75rem; font-weight: 800; color: #475569; margin-bottom: 0.5rem; text-transform: uppercase; letter-spacing: 0.06em; }
+    #advancedFilters { transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease; max-height: 0; overflow: hidden; opacity: 0; pointer-events: none; }
+    #advancedFilters.open { max-height: 1200px; opacity: 1; pointer-events: auto; }
+    @keyframes slideInRight { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+    @keyframes progressShrink { from { width: 100%; } to { width: 0%; } }
+    @keyframes popIn { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    @keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
+    .toast-enter { animation: slideInRight 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .toast-exit { animation: fadeOut 0.25s ease forwards; }
+    .mobile-menu-panel { transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease; max-height: 0; overflow: hidden; opacity: 0; }
+    .mobile-menu-panel.open { max-height: 400px; opacity: 1; }
+    .modal-overlay { animation: overlayIn 0.25s ease forwards; }
+    .modal-box { animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+    
+    @media (max-width: 640px) {
+      .form-label { font-size: 0.68rem; }
+      .form-input { padding: 0.75rem 1rem; font-size: 1rem; }
+      .card-header { padding: 1.25rem; }
+    }
+  </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col relative overflow-x-hidden">
+
+  <div id="toast-container" class="fixed top-5 right-5 left-5 sm:left-auto z-[9999] flex flex-col gap-3 pointer-events-none items-end"></div>
+
+  <!-- FLOATING BULK DELETE BAR -->
+  <div id="bulkActionBar" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] bg-white rounded-full shadow-[0_10px_40px_rgba(0,0,0,0.2)] border border-slate-200 px-6 py-3 flex items-center gap-4 transition-all duration-300 translate-y-[150%] opacity-0">
+    <div class="flex items-center gap-2 border-r border-slate-200 pr-4">
+      <span id="bulkCount" class="bg-[#0D9488] text-white font-black w-7 h-7 rounded-full flex items-center justify-center text-sm shadow-inner">0</span>
+      <span class="font-bold text-slate-700 text-sm">Terpilih</span>
+    </div>
+    <button onclick="hapusBulkData()" class="bg-red-50 hover:bg-red-500 text-red-500 hover:text-white px-4 py-2 rounded-xl font-black text-sm transition-colors flex items-center gap-2 shadow-sm"><i class="fa-solid fa-trash"></i> Hapus Massal</button>
+    <button onclick="batalBulk()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2 rounded-xl font-black text-sm transition-colors shadow-sm">Batal</button>
+  </div>
+
+  <header class="bg-[#0D9488] sticky top-0 z-50 shadow-md text-white">
+    <div class="max-w-screen-2xl mx-auto px-4 lg:px-8 py-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="bg-white p-2 rounded-xl shadow-sm shrink-0">
+            <svg class="h-7 sm:h-8 w-7 sm:w-8" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="OpsGuard Logo">
+              <defs>
+                <linearGradient id="ogGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#0d9488"/>
+                  <stop offset="100%" stop-color="#0f766e"/>
+                </linearGradient>
+              </defs>
+              <path d="M18 3L6 8V16.8C6 24.4 11.1 31.3 18 33C24.9 31.3 30 24.4 30 16.8V8L18 3Z" fill="url(#ogGrad)"/>
+              <path d="M10.5 18.5H14L16.3 13.5L19.7 22.5L22 18.5H25.5" stroke="#fbbf24" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-lg md:text-xl font-black tracking-tight leading-none text-white truncate">OpsGuard Monitor</h1>
+            <p class="text-[0.6rem] sm:text-[0.65rem] font-bold text-[#FBBF24] tracking-widest uppercase mt-1 truncate">Operations &amp; Incident Tracker</p>
+          </div>
+        </div>
+
+        <div class="hidden md:flex items-center gap-2">
+          <button onclick="safeSwitchTab('dashboard')" id="tab-dashboard" class="tab-btn active px-4 py-2.5 rounded-xl text-sm font-bold transition-all"><i class="fa-solid fa-chart-line mr-2"></i>Dashboard</button>
+          <button onclick="safeSwitchTab('table')" id="tab-table" class="tab-btn px-4 py-2.5 rounded-xl text-sm font-bold transition-all"><i class="fa-solid fa-table-list mr-2"></i>Data Insiden</button>
+          <div class="w-px h-6 bg-white/20 mx-2"></div>
+          <button onclick="openWaPasteModal()" class="bg-green-500 hover:bg-green-600 text-white font-black px-4 py-2.5 rounded-xl shadow-md transition-all text-sm"><i class="fa-brands fa-whatsapp mr-2"></i>Import WA</button>
+          <button onclick="safeSwitchTab('form')" id="tab-form" class="bg-[#FBBF24] hover:bg-[#f59e0b] text-gray-900 font-black px-4 py-2.5 rounded-xl shadow-md transition-all text-sm"><i class="fa-solid fa-bolt mr-2"></i>Input Laporan</button>
+        </div>
+
+        <button id="btnHamburger" onclick="toggleMobileMenu()" class="md:hidden shrink-0 bg-white/10 hover:bg-white/20 text-white w-10 h-10 rounded-xl flex items-center justify-center transition-all"><i class="fa-solid fa-bars text-lg" id="hamburgerIcon"></i></button>
+      </div>
+
+      <nav id="mobileMenuPanel" class="mobile-menu-panel md:hidden">
+        <div class="pt-3 pb-1 flex flex-col gap-2">
+          <button onclick="mobileNavTo('dashboard')" id="mtab-dashboard" class="flex items-center gap-3 w-full text-left px-4 py-3 rounded-xl font-bold text-sm bg-white/10 hover:bg-white/20"><i class="fa-solid fa-chart-line w-5 text-center"></i> Dashboard</button>
+          <button onclick="mobileNavTo('table')" id="mtab-table" class="flex items-center gap-3 w-full text-left px-4 py-3 rounded-xl font-bold text-sm bg-white/10 hover:bg-white/20"><i class="fa-solid fa-table-list w-5 text-center"></i> Data Insiden</button>
+          <button onclick="closeMobileMenu(); openWaPasteModal();" class="flex items-center gap-3 w-full text-left px-4 py-3 rounded-xl font-black text-sm bg-green-500 text-white hover:bg-green-600"><i class="fa-brands fa-whatsapp w-5 text-center"></i> Import Teks WA</button>
+          <button onclick="mobileNavTo('form')" id="mtab-form" class="flex items-center gap-3 w-full text-left px-4 py-3 rounded-xl font-black text-sm bg-[#FBBF24] text-gray-900 hover:bg-[#f59e0b]"><i class="fa-solid fa-bolt w-5 text-center"></i> Input Laporan</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-grow max-w-screen-2xl mx-auto px-4 lg:px-8 py-6 sm:py-8 w-full">
+    <!-- VIEW DASHBOARD -->
+    <div id="view-dashboard" class="block space-y-6 sm:space-y-8">
+      <div class="w-full">
+        <div class="card-brand-hero rounded-2xl p-6 sm:p-8 shadow-lg hover:-translate-y-1 transition-all duration-300">
+          <div class="flex justify-between items-start mb-2">
+            <p class="text-xs font-black text-blue-100 uppercase tracking-widest">Total Laporan Insiden</p>
+            <i class="fa-solid fa-tower-broadcast text-white/80 p-3 bg-white/15 rounded-xl text-lg"></i>
+          </div>
+          <h3 class="text-5xl sm:text-6xl md:text-7xl font-black text-white drop-shadow-md" id="stat-total">0</h3>
+          <p class="text-sm text-blue-100 font-medium mt-2">Keseluruhan tiket insiden &amp; maintenance operasional</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="card-clean flex flex-col h-full">
+          <div class="card-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
+            <h3 class="font-black text-gray-900 text-base uppercase tracking-wider text-slate-800">Per Unit</h3>
+            <div class="w-full sm:w-40"><select id="typeUnit" onchange="updateCharts()" class="form-input cursor-pointer text-xs py-2 px-3 rounded-lg"><option value="bar">Bar</option><option value="doughnut">Doughnut</option></select></div>
+          </div>
+          <div class="p-4 sm:p-6 relative flex-grow min-h-[280px]"><canvas id="chartUnit"></canvas></div>
+        </div>
+        <div class="card-clean flex flex-col h-full">
+          <div class="card-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
+            <h3 class="font-black text-gray-900 text-base uppercase tracking-wider text-slate-800">Kategori Penyebab</h3>
+            <div class="w-full sm:w-40">
+              <select id="typePenyebab" onchange="updateCharts()" class="form-input cursor-pointer text-xs py-2 px-3 rounded-lg">
+                <option value="bar" selected>Bar Chart</option>
+                <option value="doughnut">Doughnut</option>
+                <option value="pie">Pie Chart</option>
+              </select>
+            </div>
+          </div>
+          <div class="p-4 sm:p-6 relative flex-grow min-h-[280px]"><canvas id="chartPenyebab"></canvas></div>
+        </div>
+      </div>
+      <div class="card-clean border-t-4 border-[#0D9488]">
+        <div class="card-header flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 bg-slate-50/50">
+          <div><h3 class="font-black text-gray-900 text-base uppercase tracking-wider text-slate-800">Insiden Terbaru</h3></div>
+          <button onclick="safeSwitchTab('table')" class="w-full sm:w-auto bg-white border border-gray-200 hover:bg-slate-50 px-4 py-2.5 rounded-xl text-xs font-black text-[#0D9488] shadow-sm hover:shadow transition-all duration-200 text-center">Lihat Semua Data <i class="fa-solid fa-arrow-right ml-1"></i></button>
+        </div>
+        <div class="p-0"><ul id="recent-list" class="divide-y divide-gray-100"><li class="p-8 text-center"><div class="loader loader-dark"></div></li></ul></div>
+      </div>
+    </div>
+
+    <!-- VIEW DATA GANGGUAN -->
+    <div id="view-table" class="hidden space-y-6">
+      <div class="card-clean p-6 sm:p-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-5 bg-[#0D9488] text-white">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-black tracking-tight drop-shadow-sm">Daftar Rekap Insiden</h2>
+          <p class="text-sm text-blue-500 mt-2 font-medium text-yellow-50">Sistem monitoring dinamis. Cari, saring, hapus massal, atau ekspor ke file.</p>
+        </div>
+        <div class="flex gap-3 w-full md:w-auto">
+          <button onclick="downloadPDF()" class="w-1/2 md:w-auto bg-white text-[#ED1C24] px-5 py-3 rounded-xl font-black text-sm hover:bg-gray-50 transition shadow-md flex items-center justify-center border border-transparent"><i class="fa-solid fa-file-pdf mr-2 text-base"></i> PDF</button>
+          <button onclick="downloadCSV()" class="w-1/2 md:w-auto bg-[#FBBF24] text-gray-900 px-5 py-3 rounded-xl font-black text-sm hover:bg-yellow-400 transition shadow-md flex items-center justify-center"><i class="fa-solid fa-file-csv mr-2 text-base"></i> CSV</button>
+        </div>
+      </div>
+
+      <div class="card-clean flex flex-col min-h-[600px]">
+        <div class="p-4 sm:p-5 bg-white border-b border-gray-100">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label class="form-label" for="filterSearch">Pencarian Global</label>
+              <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-4 top-3.5 text-gray-400"></i>
+                <input type="text" id="filterSearch" oninput="debounceSearch()" class="form-input pl-11" title="Cari data di semua kolom">
+              </div>
+            </div>
+            <div>
+              <label class="form-label" for="btnRefresh">Sinkronisasi Database</label>
+              <button id="btnRefresh" onclick="loadData()" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-3 px-4 rounded-xl text-sm transition shadow flex items-center justify-center"><i class="fa-solid fa-rotate-right mr-2"></i> Muat Ulang Data</button>
+            </div>
+            <div class="flex items-end">
+              <button id="btnToggleFilters" type="button" class="btn-toggle-filters w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-black py-3 px-4 rounded-xl text-sm transition shadow flex justify-center items-center gap-2" onclick="toggleAdvancedFilters()">
+                <span id="txtToggleFilters">Filter Lanjutan</span>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="advancedFilters" class="mt-4">
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 pt-2">
+              <div><label class="form-label">Saring Tim</label><select id="filterUnit" onchange="applyFilters()" class="form-input cursor-pointer text-xs py-2"><option value="">Semua Tim</option></select></div>
+              <div><label class="form-label">Saring Zona</label><select id="filterZona" onchange="applyFilters()" class="form-input cursor-pointer text-xs py-2"><option value="">Semua Zona</option></select></div>
+              <div class="col-span-2 md:col-span-1"><label class="form-label">Saring Kategori</label><select id="filterPenyebab" onchange="applyFilters()" class="form-input cursor-pointer text-xs py-2"><option value="">Semua Kategori</option></select></div>
+              <div>
+                <label class="form-label">Saring Bulan</label>
+                <select id="filterBulan" onchange="applyFilters()" class="form-input cursor-pointer text-xs py-2">
+                  <option value="">Semua Bulan</option>
+                  <option value="01">Januari</option>
+                  <option value="02">Februari</option>
+                  <option value="03">Maret</option>
+                  <option value="04">April</option>
+                  <option value="05">Mei</option>
+                  <option value="06">Juni</option>
+                  <option value="07">Juli</option>
+                  <option value="08">Agustus</option>
+                  <option value="09">September</option>
+                  <option value="10">Oktober</option>
+                  <option value="11">November</option>
+                  <option value="12">Desember</option>
+                </select>
+              </div>
+              <div><label class="form-label">Saring Tahun</label><select id="filterTahun" onchange="applyFilters()" class="form-input cursor-pointer text-xs py-2"><option value="">Semua Tahun</option></select></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-5 py-3 border-b border-gray-100 bg-slate-50/50"><div class="text-xs font-black text-[#0D9488] uppercase tracking-wider" id="table-info">Menampilkan 0 data.</div></div>
+        <div id="card-list" class="flex-grow p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 bg-slate-50/40"></div>
+        
+        <div class="p-4 sm:p-5 border-t border-gray-100 bg-white flex flex-col sm:flex-row items-center justify-between gap-4 rounded-b-2xl">
+          <span id="pageInfo" class="order-2 sm:order-1 px-3.5 py-1.5 text-xs font-black text-slate-600 bg-slate-100 rounded-lg">1 / 1</span>
+          <div class="order-1 sm:order-2 flex gap-2 w-full sm:w-auto">
+            <button onclick="changePage(-1)" id="btnPrev" class="flex-1 sm:flex-none px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm">&laquo; Prev</button>
+            <button onclick="changePage(1)" id="btnNext" class="flex-1 sm:flex-none px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm">Next &raquo;</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW FORM -->
+    <div id="view-form" class="hidden">
+      <div class="card-clean max-w-5xl mx-auto shadow-xl relative overflow-hidden border-t-8 border-[#0D9488]">
+        <div class="p-6 sm:p-8 border-b border-gray-100 bg-white">
+          <h2 id="formTitle" class="text-2xl sm:text-3xl font-black text-gray-900 uppercase tracking-tight">Input Laporan Baru</h2>
+          <p class="text-gray-400 text-xs sm:text-sm mt-2 font-medium">Lengkapi parameter data logbook di bawah. Kolom bertanda (<span class="text-[#ED1C24] font-bold">*</span>) wajib terisi.</p>
+        </div>
+
+        <form id="gangguanForm" onsubmit="handleFormSubmit(event)" class="p-5 sm:p-8 bg-slate-50/50">
+          <input type="hidden" id="ID_ROW" name="ID_ROW">
+          
+          <input type="hidden" id="TIMESTAMP" name="TIMESTAMP">
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+            <div class="col-span-full mb-1"><h3 class="text-xs font-black text-[#0D9488] uppercase tracking-widest border-b-2 border-teal-50 pb-2 flex items-center gap-2"><i class="fa-solid fa-layer-group text-sm"></i>1. Identitas Zona &amp; Aset</h3></div>
+            <div><label class="form-label" for="ZONA_LAYANAN">Zona Layanan <span class="text-[#ED1C24]">*</span></label><input type="text" id="ZONA_LAYANAN" name="ZONA_LAYANAN" placeholder="Contoh: Zona Barat / Gudang A" required class="form-input"></div>
+            <div><label class="form-label" for="TIPE_ASET">Tipe Aset</label><input type="text" id="TIPE_ASET" name="TIPE_ASET" placeholder="SERVER / ROUTER / HVAC / UPS" class="form-input"></div>
+            <div><label class="form-label" for="KODE_ASET">Kode Aset</label><input type="text" id="KODE_ASET" name="KODE_ASET" placeholder="Contoh: SRV-CORE-01" class="form-input"></div>
+
+            <div class="col-span-full mt-4 mb-1"><h3 class="text-xs font-black text-[#0D9488] uppercase tracking-widest border-b-2 border-teal-50 pb-2 flex items-center gap-2"><i class="fa-regular fa-clock text-sm"></i>2. Kronologi Waktu Insiden</h3></div>
+            <div><label class="form-label" for="TANGGAL_MULAI">Tanggal Mulai <span class="text-[#ED1C24]">*</span></label><input type="date" id="TANGGAL_MULAI" name="TANGGAL_MULAI" required class="form-input" onchange="onTanggalMulaiChange()"></div>
+            <div><label class="form-label" for="JAM_MULAI">Jam Mulai <span class="text-[#ED1C24]">*</span></label><input type="time" id="JAM_MULAI" name="JAM_MULAI" required class="form-input"></div>
+            <div class="hidden lg:block"></div>
+            <div>
+              <label class="form-label" for="TANGGAL_SELESAI">Tanggal Selesai</label>
+              <input type="date" id="TANGGAL_SELESAI" name="TANGGAL_SELESAI" class="form-input" onchange="onTanggalSelesaiChange()">
+              <p id="hintTanggalSelesai" class="text-[0.65rem] font-bold text-orange-500 mt-1.5"></p>
+            </div>
+            <div><label class="form-label" for="JAM_SELESAI">Jam Selesai</label><input type="time" id="JAM_SELESAI" name="JAM_SELESAI" class="form-input" onchange="onTanggalSelesaiChange()"></div>
+
+            <div class="col-span-full mt-4 mb-1"><h3 class="text-xs font-black text-[#0D9488] uppercase tracking-widest border-b-2 border-blue-50 pb-2 flex items-center gap-2"><i class="fa-solid fa-wrench text-sm"></i>3. Klasifikasi Teknis & Lapangan</h3></div>
+            
+            <div>
+              <label class="form-label" for="KATEGORI_PENYEBAB">Kategori Penyebab <span class="text-[#ED1C24]">*</span></label>
+              <input type="text" id="KATEGORI_PENYEBAB" name="KATEGORI_PENYEBAB" list="listKategori" placeholder="Pilih atau ketik sendiri..." class="form-input" autocomplete="off" required>
+              <datalist id="listKategori">
+                <option value="Gangguan Jaringan"></option>
+                <option value="Kerusakan Perangkat"></option>
+                <option value="Kendala Software"></option>
+                <option value="Faktor Cuaca"></option>
+                <option value="Human Error"></option>
+                <option value="Pihak Ketiga"></option>
+                <option value="Pemeliharaan Terjadwal"></option>
+                <option value="Overload Sistem"></option>
+                <option value="Kendala Power / UPS"></option>
+                <option value="Lingkungan / Eksternal"></option>
+                <option value="Belum Ditemukan"></option>
+                <option value="Lainnya"></option>
+              </datalist>
+            </div>
+
+            <div>
+              <label class="form-label" for="TINGKAT_DAMPAK">Tingkat Dampak / SLA</label>
+              <input type="text" id="TINGKAT_DAMPAK" name="TINGKAT_DAMPAK" list="listDampak" placeholder="Kritis / Tinggi / Sedang / Rendah" class="form-input" autocomplete="off">
+              <datalist id="listDampak">
+                <option value="Kritis (P1)"></option>
+                <option value="Tinggi (P2)"></option>
+                <option value="Sedang (P3)"></option>
+                <option value="Rendah (P4)"></option>
+              </datalist>
+            </div>
+            <div><label class="form-label" for="LOKASI_DETAIL">Lokasi Detail / Ruangan</label><input type="text" id="LOKASI_DETAIL" name="LOKASI_DETAIL" placeholder="Contoh: Lantai 2 - Rak B4" class="form-input"></div>
+            
+            <div>
+              <label class="form-label" for="KOORDINAT">Koordinat Lokasi (Opsional)</label>
+              <div class="flex gap-2">
+                <input type="text" id="KOORDINAT" name="KOORDINAT" class="form-input flex-grow" placeholder="Latitude, Longitude">
+                <button type="button" onclick="openMap()" class="bg-blue-50 hover:bg-blue-100 text-[#0D9488] border-2 border-blue-200 px-4 rounded-xl font-bold transition shadow-sm" title="Buka Peta"><i class="fa-solid fa-map-location-dot"></i></button>
+              </div>
+            </div>
+
+            <div class="col-span-full md:col-span-2">
+              <label class="form-label">Foto Lapangan (Pilih Metode - Bisa Lebih Dari 1)</label>
+              <div class="flex flex-col sm:flex-row gap-3">
+                <label class="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-3 px-4 rounded-xl text-center cursor-pointer hover:border-[#0D9488] hover:text-[#0D9488] hover:bg-blue-50 flex items-center justify-center gap-2 text-sm font-black transition shadow-sm">
+                  <i class="fa-solid fa-camera text-lg"></i> Kamera
+                  <input type="file" id="FOTO_KAMERA" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(event)">
+                </label>
+                <label class="flex-1 bg-white border-2 border-slate-200 text-slate-700 py-3 px-4 rounded-xl text-center cursor-pointer hover:border-[#0D9488] hover:text-[#0D9488] hover:bg-blue-50 flex items-center justify-center gap-2 text-sm font-black transition shadow-sm">
+                  <i class="fa-solid fa-upload text-lg"></i> File Galeri
+                  <input type="file" id="FOTO_FILE" accept="image/*" multiple class="hidden" onchange="handlePhotoUpload(event)">
+                </label>
+              </div>
+              <div id="FOTO_PREVIEW_CONTAINER" class="flex flex-wrap gap-3 mt-4"></div>
+            </div>
+
+            <div class="col-span-full"><label class="form-label" for="KETERANGAN">Deskripsi Insiden</label><textarea id="KETERANGAN" name="KETERANGAN" rows="2" class="form-input"></textarea></div>
+            <div class="col-span-full"><label class="form-label" for="INFORMASI_TAMBAHAN">Informasi Tambahan</label><textarea id="INFORMASI_TAMBAHAN" name="INFORMASI_TAMBAHAN" rows="2" class="form-input"></textarea></div>
+
+            <div class="col-span-full mt-4 mb-1"><h3 class="text-xs font-black text-[#0D9488] uppercase tracking-widest border-b-2 border-blue-50 pb-2 flex items-center gap-2"><i class="fa-solid fa-clipboard-check text-sm"></i>4. Penyelesaian & Penanggung Jawab</h3></div>
+            <div><label class="form-label" for="UNIT_TIM">Tim Penanganan</label><input type="text" id="UNIT_TIM" name="UNIT_TIM" placeholder="Contoh: Tim Infrastuktur A" class="form-input"></div>
+            <div class="col-span-full"><label class="form-label" for="TINDAK_LANJUT">Tindak Lanjut Lapangan</label><textarea id="TINDAK_LANJUT" name="TINDAK_LANJUT" rows="2" class="form-input"></textarea></div>
+          </div>
+
+          <div class="mt-8 pt-6 border-t border-slate-200 flex flex-col sm:flex-row gap-4">
+            <button type="button" onclick="goBack()" class="px-6 py-4 border-2 border-slate-200 bg-white text-slate-600 font-black rounded-xl hover:bg-slate-50 hover:text-slate-800 transition w-full sm:w-auto text-sm flex justify-center items-center gap-2 shadow-sm"><i class="fa-solid fa-arrow-left"></i> KEMBALI</button>
+            <button type="submit" id="btnSubmit" class="bg-[#0D9488] text-white font-black py-4 px-8 rounded-xl shadow-lg hover:bg-blue-600 transition w-full flex justify-center items-center gap-2 text-sm uppercase tracking-widest"><i class="fa-solid fa-save text-lg"></i> <span id="txtSubmit">Simpan Laporan</span></button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <!-- WATERMARK FOOTER SINKRON WEB (BARU) -->
+  <footer class="bg-[#0D9488] text-white w-full shrink-0 py-6 sm:py-8 mt-auto relative z-10 border-t border-blue-400 shadow-[0_-4px_6px_-1px_rgba(13,148,136,0.12)]">
+    <div class="max-w-screen-2xl mx-auto px-4 flex flex-col items-center justify-center text-center">
+      <!-- Top Text -->
+      <div class="flex items-center justify-center gap-2 text-xs sm:text-[0.9rem] font-medium text-white mb-3 sm:mb-4">
+        <span class="w-2.5 h-2.5 rounded-full bg-[#FBBF24] shadow-[0_0_6px_rgba(251,191,36,0.6)]"></span>
+        <span>OpsGuard Monitor &bull; Field Incident &amp; Operations Telemetry</span>
+      </div>
+      
+      <!-- Separator Line -->
+      <div class="w-full max-w-4xl h-px bg-white/20 mb-4 sm:mb-5"></div>
+      
+      <!-- Creator Text -->
+      <p class="text-[0.65rem] sm:text-xs font-black tracking-[0.15em] text-[#FBBF24] mb-1.5 uppercase">Open-Source Portfolio Project</p>
+      <p class="text-sm sm:text-[1.05rem] font-bold text-white tracking-wide drop-shadow-sm">Built by Apmaus &bull; github.com/MeksWo</p>
+    </div>
+  </footer>
+
+  <!-- MODALS -->
+  <div id="mapModal" class="hidden fixed inset-0 z-[9999] flex items-center justify-center p-4">
+    <div class="modal-overlay absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeMap()"></div>
+    <div class="modal-box relative bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <div class="p-4 border-b border-gray-100 flex justify-between items-center bg-slate-50">
+        <h3 class="font-black text-gray-800 text-lg"><i class="fa-solid fa-map-location-dot text-[#0D9488] mr-2"></i>Tentukan Koordinat</h3>
+        <button type="button" onclick="closeMap()" class="text-gray-400 hover:text-red-500 w-8 h-8 flex justify-center items-center"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="p-3 bg-white flex flex-col sm:flex-row gap-2 shadow-sm relative z-[999]">
+        <input type="text" id="mapSearchInput" class="form-input !py-2 !rounded-lg text-sm flex-grow" placeholder="Cari lokasi..." onkeydown="if(event.key === 'Enter') searchMapLocation()">
+        <div class="flex gap-2">
+          <button type="button" onclick="searchMapLocation()" class="flex-1 sm:flex-none bg-[#0D9488] hover:bg-blue-600 text-white px-4 py-2 rounded-lg shadow transition" title="Cari Lokasi"><i class="fa-solid fa-magnifying-glass"></i></button>
+          <button type="button" onclick="getCurrentGPS()" class="flex-1 sm:flex-none bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg shadow transition" title="Gunakan GPS HP"><i class="fa-solid fa-crosshairs"></i></button>
+        </div>
+      </div>
+      <div id="mapContainer" class="w-full h-[50vh] bg-gray-200 relative z-0"></div>
+      <div class="p-4 bg-white border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div id="mapStatusText" class="text-sm font-bold text-gray-500">Belum ada titik yang dipilih.</div>
+        <button type="button" id="btnConfirmMap" onclick="confirmLocation()" class="w-full sm:w-auto bg-[#0D9488] hover:bg-blue-600 text-white px-6 py-2.5 rounded-xl font-black shadow transition opacity-50 cursor-not-allowed" disabled>Gunakan Titik Ini</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmModal" class="hidden fixed inset-0 z-[9998] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-overlay absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeConfirmModal(false)"></div>
+    <div class="modal-box relative bg-white w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl shadow-2xl p-6">
+      <div class="flex items-start gap-4">
+        <div id="confirmModalIconWrap" class="bg-amber-50 text-amber-500 rounded-full p-3 shrink-0"><i id="confirmModalIcon" class="fa-solid fa-triangle-exclamation text-xl"></i></div>
+        <div class="flex-grow">
+          <h3 id="confirmModalTitle" class="font-black text-gray-900 text-lg">Yakin Ingin Keluar?</h3>
+          <p id="confirmModalDesc" class="text-sm text-gray-500 mt-2 font-medium leading-relaxed">Data belum disimpan dan akan hilang jika keluar.</p>
+        </div>
+      </div>
+      <div class="mt-6 flex flex-col-reverse sm:flex-row gap-3">
+        <button id="confirmModalNoBtn" onclick="closeConfirmModal(false)" class="w-full py-3 rounded-xl border border-slate-200 text-slate-600 font-black text-sm hover:bg-slate-50 transition">Tetap di Sini</button>
+        <button id="confirmModalYesBtn" onclick="closeConfirmModal(true)" class="w-full py-3 rounded-xl bg-[#ED1C24] text-white font-black text-sm hover:bg-red-700 transition shadow-md">Ya, Keluar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="detailModal" class="hidden fixed inset-0 z-[9997] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-overlay absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeDetailModal()"></div>
+    <div class="modal-box relative bg-white w-full sm:max-w-4xl md:max-w-5xl lg:max-w-6xl sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[90vh] flex flex-col">
+      <div class="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between shrink-0 bg-[#0D9488] text-white sm:rounded-t-2xl shadow-sm">
+        <h3 class="font-black text-sm sm:text-base uppercase tracking-wider">Detail Lengkap Laporan</h3>
+        <button onclick="closeDetailModal()" class="text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-lg w-8 h-8 flex items-center justify-center transition-colors"><i class="fa-solid fa-times"></i></button>
+      </div>
+      <div id="detailModalBody" class="p-4 sm:p-6 overflow-y-auto flex-grow bg-slate-50/80 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 content-start"></div>
+      <div class="p-4 sm:p-5 border-t border-gray-100 flex gap-3 shrink-0 bg-white sm:rounded-b-2xl shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+        <button id="detailEditBtn" onclick="editFromDetail()" class="flex-1 bg-blue-50 text-[#0D9488] hover:bg-[#0D9488] hover:text-white font-black py-3 rounded-xl text-sm transition-all border border-blue-100/50 hover:border-transparent shadow-sm"><i class="fa-solid fa-pen mr-1"></i> Edit Data</button>
+        <button id="detailDeleteBtn" onclick="deleteFromDetail()" class="flex-1 bg-red-50 text-[#ED1C24] hover:bg-[#ED1C24] hover:text-white font-black py-3 rounded-xl text-sm transition-all border border-red-100/50 hover:border-transparent shadow-sm"><i class="fa-solid fa-trash mr-1"></i> Hapus Permanen</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="waPasteModal" class="hidden fixed inset-0 z-[9999] flex items-center justify-center p-4">
+    <div class="modal-overlay absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeWaPasteModal()"></div>
+    <div class="modal-box relative bg-white w-full max-w-4xl rounded-2xl shadow-2xl p-6">
+      <div class="flex justify-between items-center mb-4 border-b pb-3 border-gray-100">
+        <h3 class="font-black text-gray-800 text-lg"><i class="fa-brands fa-whatsapp text-green-500 mr-2"></i>Import Pintar Teks WA</h3>
+        <button type="button" onclick="closeWaPasteModal()" class="text-gray-400 hover:text-red-500 w-8 h-8 flex justify-center items-center rounded-lg bg-gray-50"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <p class="text-[0.7rem] sm:text-xs text-gray-500 mb-3 font-medium">Paste teks laporan WA Anda di sini. Sistem akan mendeteksi format otomatis.</p>
+      <textarea id="waRawText" rows="10" class="form-input mb-5 font-mono text-xs whitespace-pre-wrap leading-relaxed" placeholder="Paste di sini..."></textarea>
+      <div class="flex flex-col-reverse sm:flex-row gap-3 justify-end">
+        <button type="button" onclick="closeWaPasteModal()" class="w-full sm:w-auto px-5 py-3 rounded-xl border border-slate-200 text-slate-600 font-black text-sm hover:bg-slate-50 transition">Batal</button>
+        <button type="button" id="btnProcessBulk" onclick="processBulkWaText()" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-green-500 text-white font-black text-sm hover:bg-green-600 shadow-md transition flex justify-center items-center"><i class="fa-solid fa-wand-magic-sparkles mr-2"></i> Ekstrak & Simpan Data</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function parseRes(res) {
+        if (typeof res === 'string') {
+            try { return JSON.parse(res); } catch(e) { return { success: false, message: res }; }
+        }
+        return res;
+    }
+
+    var globalData = []; var currentData = []; var charts = {};
+    var searchTimeout = null; var currentPage = 1; var rowsPerPage = 20;
+    var formDirty = false; var pendingExitAction = null; var detailModalRowId = null; 
+
+    function showToast(message, type) {
+      type = type || 'success';
+      var container = document.getElementById('toast-container');
+      var toast = document.createElement('div');
+      var style = type === 'success' ? { border: 'border-emerald-500', icon: 'fa-check-circle', iconColor: 'text-emerald-500', bgIcon: 'bg-emerald-50', progress: 'bg-emerald-500', title: 'Berhasil!' } 
+                : type === 'error' ? { border: 'border-red-500', icon: 'fa-triangle-exclamation', iconColor: 'text-red-500', bgIcon: 'bg-red-50', progress: 'bg-red-500', title: 'Terjadi Kesalahan' } 
+                : { border: 'border-[#0D9488]', icon: 'fa-info-circle', iconColor: 'text-[#0D9488]', bgIcon: 'bg-blue-50', progress: 'bg-[#0D9488]', title: 'Informasi' };
+
+      toast.className = 'bg-white border-l-4 ' + style.border + ' shadow-xl rounded-xl flex flex-col overflow-hidden w-full sm:w-80 max-w-full toast-enter pointer-events-auto';
+      toast.innerHTML = '<div class="flex items-start p-4 gap-3"><div class="' + style.bgIcon + ' p-2 rounded-full mt-0.5"><i class="fa-solid ' + style.icon + ' ' + style.iconColor + ' text-base"></i></div><div class="flex-grow min-w-0"><h4 class="font-black text-gray-900 text-sm">' + style.title + '</h4><p class="text-xs text-gray-500 mt-1 font-medium break-words">' + message + '</p></div><button onclick="closeToast(this)" class="text-gray-400 hover:text-gray-600 bg-slate-50 hover:bg-slate-100 rounded-lg p-1.5"><i class="fa-solid fa-times"></i></button></div><div class="h-1 w-full bg-slate-100"><div class="h-full ' + style.progress + '" style="animation: progressShrink 4s linear forwards;"></div></div>';
+      container.appendChild(toast);
+      toast.dataset.timeoutId = setTimeout(function() { closeToast(toast.querySelector('button')); }, 4000);
+    }
+    function closeToast(btn) { if(!btn) return; var t = btn.closest('.toast-enter'); if(t) { clearTimeout(t.dataset.timeoutId); t.classList.replace('toast-enter', 'toast-exit'); setTimeout(function(){ t.remove(); }, 400); } }
+
+    function resetConfirmModalToDefault() { document.getElementById('confirmModalTitle').innerText = 'Yakin Ingin Keluar?'; document.getElementById('confirmModalDesc').innerText = 'Data belum disimpan dan akan hilang.'; document.getElementById('confirmModalYesBtn').innerText = 'Ya, Keluar'; document.getElementById('confirmModalNoBtn').innerText = 'Tetap di Sini'; }
+    function askConfirmExit(onConfirmYes) { pendingExitAction = onConfirmYes; document.getElementById('confirmModal').classList.remove('hidden'); }
+    function closeConfirmModal(confirmed) { document.getElementById('confirmModal').classList.add('hidden'); if(confirmed && pendingExitAction) { pendingExitAction(); } pendingExitAction = null; resetConfirmModalToDefault(); }
+
+    function toggleBulkAction() {
+        var cbs = document.querySelectorAll('.bulk-cb:checked');
+        var bar = document.getElementById('bulkActionBar');
+        if (cbs.length > 0) {
+            bar.classList.remove('translate-y-[150%]', 'opacity-0'); bar.classList.add('translate-y-0', 'opacity-100');
+            document.getElementById('bulkCount').innerText = cbs.length;
+        } else {
+            bar.classList.add('translate-y-[150%]', 'opacity-0'); bar.classList.remove('translate-y-0', 'opacity-100');
+        }
+    }
+    function batalBulk() { var cbs = document.querySelectorAll('.bulk-cb'); cbs.forEach(function(cb) { cb.checked = false; }); toggleBulkAction(); }
+    function hapusBulkData() {
+        var cbs = document.querySelectorAll('.bulk-cb:checked');
+        var ids = Array.from(cbs).map(function(cb) { return cb.value; });
+        if (ids.length === 0) return;
+        
+        document.getElementById('confirmModalTitle').innerText = 'Hapus ' + ids.length + ' Data?'; 
+        document.getElementById('confirmModalDesc').innerText = 'Data yang dipilih akan dihapus permanen.'; 
+        document.getElementById('confirmModalYesBtn').innerText = 'Ya, Hapus Semua';
+        
+        pendingExitAction = function() {
+            resetConfirmModalToDefault(); showToast('Memproses hapus massal...', 'info');
+            if (typeof google !== 'undefined') {
+                google.script.run.withSuccessHandler(function(rawRes) {
+                    var res = parseRes(rawRes);
+                    if (res.success) { 
+                        globalData = globalData.filter(function(d) { return !ids.includes(d.ID_ROW); }); 
+                        batalBulk(); updateDashboardCards(); updateRecentList(); updateCharts(); applyFilters(); 
+                        showToast(res.message, 'success'); 
+                    } else { showToast(res.message, 'error'); }
+                }).deleteBulkData(ids);
+            }
+        }; 
+        document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function openWaPasteModal() { document.getElementById('waRawText').value = ''; document.getElementById('waPasteModal').classList.remove('hidden'); }
+    function closeWaPasteModal() { document.getElementById('waPasteModal').classList.add('hidden'); }
+    
+    function ekstrakTipeAset(nama) {
+      if (!nama) return ''; let n = nama.toUpperCase().trim();
+      if (n.startsWith('SRV')) return 'SERVER';
+      if (n.startsWith('RTR')) return 'ROUTER';
+      if (n.startsWith('SW')) return 'SWITCH';
+      if (n.startsWith('HVAC')) return 'HVAC';
+      if (n.startsWith('UPS')) return 'UPS';
+      if (n.startsWith('CAM')) return 'CCTV';
+      if (n.startsWith('NODE')) return 'NODE';
+      return nama.split(' ')[0];
+    }
+
+    function hitungDurasi(tglMulai, jamMulai, tglSelesai, jamSelesai) {
+      if (!tglMulai || !jamMulai || !tglSelesai || !jamSelesai) return '-';
+      try {
+        var diff = new Date(tglSelesai + 'T' + jamSelesai + ':00') - new Date(tglMulai + 'T' + jamMulai + ':00');
+        if (isNaN(diff)) return '-'; if (diff < 0) return 'Invalid (Tgl Selesai Mendahului Tgl Mulai)';
+        var hours = Math.floor(diff / 3600000); var mins = Math.floor((diff % 3600000) / 60000);
+        if (hours === 0 && mins === 0) return 'Auto-Recover / Sesaat';
+        return hours === 0 ? mins + ' Menit' : hours + ' Jam ' + mins + ' Menit';
+      } catch (e) { return '-'; }
+    }
+
+    function mapKategoriInsiden(text) {
+      let t = (text || '').toLowerCase();
+      if (t.includes('jaringan') || t.includes('network') || t.includes('link')) return 'Gangguan Jaringan';
+      if (t.includes('rusak') || t.includes('modul') || t.includes('hardware')) return 'Kerusakan Perangkat';
+      if (t.includes('bug') || t.includes('software') || t.includes('os') || t.includes('app')) return 'Kendala Software';
+      if (t.includes('hujan') || t.includes('petir') || t.includes('cuaca')) return 'Faktor Cuaca';
+      if (t.includes('human') || t.includes('salah')) return 'Human Error';
+      if (t.includes('vendor') || t.includes('eksternal') || t.includes('pihak')) return 'Pihak Ketiga';
+      if (t.includes('maint') || t.includes('jadwal')) return 'Pemeliharaan Terjadwal';
+      if (t.includes('overload') || t.includes('cpu') || t.includes('penuh')) return 'Overload Sistem';
+      if (t.includes('catu') || t.includes('baterai') || t.includes('ups') || t.includes('power')) return 'Kendala Power / UPS';
+      return text ? 'Lainnya' : '';
+    }
+
+    function processBulkWaText() {
+      let rawText = document.getElementById('waRawText').value; if (!rawText) return;
+      let lines = rawText.split('\n'); let dataArray = [];
+      if (rawText.toLowerCase().includes('info insiden')) {
+          let fd = {}; let ketPenyebab = "";
+          for (let i = 0; i < lines.length; i++) {
+              let line = lines[i].trim(); let lineLower = line.toLowerCase();
+              if (/^tgl/i.test(lineLower) && lineLower.includes('-')) { let m = line.match(/(\d{2})-(\d{2})-(\d{4})/); if (m) fd.TANGGAL_MULAI = `${m[3]}-${m[2]}-${m[1]}`; }
+              if (line.startsWith('(') && line.endsWith(')')) { let parts = line.replace(/[()]/g, '').split('-'); for (let p of parts) { let pt = p.trim().toLowerCase(); if (pt.startsWith('zona ')) fd.ZONA_LAYANAN = p.trim().substring(5).trim(); } }
+              if (lineLower.startsWith('zona')) { let valArr = line.split(':'); if (valArr.length > 1) fd.ZONA_LAYANAN = valArr.slice(1).join(':').trim(); }
+              if (lineLower.startsWith('jam')) {
+                  let m = line.match(/jam\s*:\s*(\d{2})[.:](\d{2})\s+(.*?)\s+(down|offline|auto-recover|insiden)/i);
+                  if (m) {
+                      fd.JAM_MULAI = `${m[1]}:${m[2]}`;
+                      fd.KODE_ASET = m[3].trim();
+                      fd.TIPE_ASET = ekstrakTipeAset(fd.KODE_ASET);
+                      if (m[4].trim().toLowerCase() === 'auto-recover') {
+                          fd.TANGGAL_SELESAI = fd.TANGGAL_MULAI;
+                          fd.JAM_SELESAI = fd.JAM_MULAI;
+                      }
+                  } else { let mJam = line.match(/(\d{2})[.:](\d{2})/); if (mJam) fd.JAM_MULAI = `${mJam[1]}:${mJam[2]}`; }
+              }
+              if (lineLower.startsWith('tingkat dampak') || lineLower.startsWith('dampak')) { let valArr = line.split(':'); if (valArr.length > 1) fd.TINGKAT_DAMPAK = valArr.slice(1).join(':').trim(); }
+              if (lineLower.startsWith('temuan') || lineLower.startsWith('penyebab')) { let valArr = line.split(':'); if (valArr.length > 1) { let text = valArr.slice(1).join(':').trim(); if (text) { ketPenyebab = text; if (!fd.KETERANGAN) fd.KETERANGAN = ketPenyebab; } } }
+              if (lineLower.startsWith('titik koordinat') || lineLower.startsWith('koordinat')) { let valArr = line.split(':'); if (valArr.length > 1) fd.KOORDINAT = valArr.slice(1).join(':').trim(); }
+              if (lineLower.startsWith('tindak lanjut') || lineLower.startsWith('keterangan')) { let valArr = line.split(':'); if (valArr.length > 1) fd.TINDAK_LANJUT = valArr.slice(1).join(':').trim(); }
+          }
+          if (ketPenyebab) fd.KATEGORI_PENYEBAB = mapKategoriInsiden(ketPenyebab);
+          fd.UNIT_TIM = '-';
+          fd.DURASI_DOWNTIME = hitungDurasi(fd.TANGGAL_MULAI, fd.JAM_MULAI, fd.TANGGAL_SELESAI, fd.JAM_SELESAI);
+          if (Object.keys(fd).length > 2) dataArray.push(fd);
+      } else {
+          for (let i = 0; i < lines.length; i++) {
+             let line = lines[i].trim(); if (!line || !/^\d+\.\s/.test(line)) continue;
+             let parts = line.split('/'); if (parts.length < 7) continue;
+             let fd = {};
+             try {
+                let dayStr = parts[0].replace(/^.*?\.\s*/, '').trim(); let monthStr = parts[1].trim(); let yearStr = parts[2].trim();
+                if (dayStr.length === 2 && monthStr.length === 2 && yearStr.length === 4) fd.TANGGAL_MULAI = `${yearStr}-${monthStr}-${dayStr}`;
+                let jamMatch = parts[3].match(/(\d{2})[:\.](\d{2})/); if (jamMatch) fd.JAM_MULAI = `${jamMatch[1]}:${jamMatch[2]}`;
+                let asetStr = parts[4] || ''; let zonaMatch = asetStr.match(/\((.*?)\)/);
+                if (zonaMatch) { fd.ZONA_LAYANAN = zonaMatch[1].trim(); fd.KODE_ASET = asetStr.split('(')[0].trim(); } else { fd.KODE_ASET = asetStr.trim(); }
+                fd.TIPE_ASET = ekstrakTipeAset(fd.KODE_ASET);
+                if (asetStr.toLowerCase().includes('auto-recover')) {
+                   fd.TANGGAL_SELESAI = fd.TANGGAL_MULAI;
+                   fd.JAM_SELESAI = fd.JAM_MULAI;
+                } else {
+                   let textSelesai = parts.slice(7).join(' / '); let tglMatch = textSelesai.match(/(\d{2})[-/](\d{2})[-/](\d{4})/);
+                   if (tglMatch) fd.TANGGAL_SELESAI = `${tglMatch[3]}-${tglMatch[2]}-${tglMatch[1]}`;
+                   let jamSelesaiMatch = textSelesai.match(/(?:Jam|Pkl|pkl)\s*(\d{2})[:\.](\d{2})/i) || textSelesai.match(/(\d{2})[:\.](\d{2})/);
+                   if (jamSelesaiMatch && textSelesai.toLowerCase().includes('tgl')) fd.JAM_SELESAI = `${jamSelesaiMatch[1]}:${jamSelesaiMatch[2]}`;
+                }
+                let ket = (parts[6] || '').trim(); fd.KETERANGAN = ket;
+                fd.KATEGORI_PENYEBAB = mapKategoriInsiden(ket);
+                if (parts.length > 7) { let koor = parts[7].trim().replace(/^'/, '').replace(/^"/, ''); if (koor && !koor.toLowerCase().includes('tgl')) fd.KOORDINAT = koor; }
+                fd.DURASI_DOWNTIME = hitungDurasi(fd.TANGGAL_MULAI, fd.JAM_MULAI, fd.TANGGAL_SELESAI, fd.JAM_SELESAI);
+                fd.UNIT_TIM = '-'; dataArray.push(fd);
+             } catch (e) {}
+          }
+      }
+      
+      if (dataArray.length === 0) { showToast("Tidak ada data valid yang bisa diekstrak. Pastikan format teks benar.", "error"); return; }
+      let btn = document.getElementById('btnProcessBulk'); let oriText = btn.innerHTML;
+      btn.disabled = true; btn.innerHTML = '<div class="loader mr-2 border-white border-t-white"></div> MENYIMPAN ' + dataArray.length + ' DATA...';
+      
+      if (typeof google !== 'undefined') {
+          google.script.run.withSuccessHandler(function(rawRes) {
+              var res = parseRes(rawRes);
+              btn.disabled = false; btn.innerHTML = oriText;
+              if (res.success) { closeWaPasteModal(); showToast(res.message, "success"); loadData(); } else { showToast(res.message, "error"); }
+          }).withFailureHandler(function(e) {
+              btn.disabled = false; btn.innerHTML = oriText; showToast("Gagal menyimpan ke server, periksa koneksi.", "error");
+          }).saveBulkData(dataArray);
+      }
+    }
+
+    var map = null, mapMarker = null, selectedLatLng = null;
+    function openMap() {
+      document.getElementById('mapModal').classList.remove('hidden');
+      if (!map) { map = L.map('mapContainer').setView([-6.175392, 106.827153], 12); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map); map.on('click', function(e) { updateMarker(e.latlng.lat, e.latlng.lng); }); }
+      setTimeout(function() { map.invalidateSize(); }, 300);
+    }
+    function closeMap() { document.getElementById('mapModal').classList.add('hidden'); }
+    function updateMarker(lat, lng) { selectedLatLng = { lat: lat, lng: lng }; if (mapMarker) map.removeLayer(mapMarker); mapMarker = L.marker([lat, lng]).addTo(map); document.getElementById('mapStatusText').innerHTML = '<span class="text-[#0D9488] font-black"><i class="fa-solid fa-location-dot"></i> ' + lat.toFixed(6) + ', ' + lng.toFixed(6) + '</span>'; document.getElementById('btnConfirmMap').disabled = false; document.getElementById('btnConfirmMap').classList.remove('opacity-50', 'cursor-not-allowed'); }
+    function confirmLocation() { if (selectedLatLng) { document.getElementById('KOORDINAT').value = selectedLatLng.lat.toFixed(6) + ', ' + selectedLatLng.lng.toFixed(6); showToast('Titik koordinat berhasil diterapkan', 'success'); markFormDirtyIfNeeded(); } closeMap(); }
+    function getCurrentGPS() {
+      if ("geolocation" in navigator) { document.getElementById('mapStatusText').innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[#0D9488]"></i> Mencari sinyal GPS...'; navigator.geolocation.getCurrentPosition(function(position) { var lat = position.coords.latitude; var lng = position.coords.longitude; map.setView([lat, lng], 16); updateMarker(lat, lng); }, function(error) { showToast('Gagal mengakses GPS.', 'error'); document.getElementById('mapStatusText').innerHTML = 'Gagal mendapat GPS.'; }, { enableHighAccuracy: true, timeout: 10000 }); } else { showToast("GPS tidak didukung", "error"); }
+    }
+    function searchMapLocation() {
+      var query = document.getElementById('mapSearchInput').value; if(!query) return; document.getElementById('mapStatusText').innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[#0D9488]"></i> Mencari...';
+      fetch('https://nominatim.openstreetmap.org/search?format=json&q=' + encodeURIComponent(query) + '&countrycodes=id').then(function(res){ return res.json(); }).then(function(data){
+            if(data && data.length > 0) { var lat = parseFloat(data[0].lat); var lng = parseFloat(data[0].lon); map.setView([lat, lng], 16); updateMarker(lat, lng); } else { document.getElementById('mapStatusText').innerHTML = '<span class="text-red-500 font-bold">Lokasi tidak ditemukan.</span>'; showToast('Lokasi tidak ditemukan', 'error'); }
+        }).catch(function(e){ document.getElementById('mapStatusText').innerHTML = '<span class="text-red-500 font-bold">Gagal mencari.</span>'; showToast('Gagal mencari lokasi', 'error'); });
+    }
+
+    var uploadedPhotos = []; var existingPhotosStr = ''; 
+    function handlePhotoUpload(event) {
+      var files = event.target.files; if (!files || files.length === 0) return;
+      var btnSubmit = document.getElementById('btnSubmit'); var txtSubmit = document.getElementById('txtSubmit'); var originalText = txtSubmit.innerText;
+      btnSubmit.disabled = true; txtSubmit.innerText = 'MEMPROSES FOTO (0/' + files.length + ')...';
+      var processedCount = 0; 
+      function processNextPhoto(index) {
+          if (index >= files.length) { renderPhotoPreviews(); markFormDirtyIfNeeded(); btnSubmit.disabled = false; txtSubmit.innerText = originalText; return; }
+          var file = files[index]; var reader = new FileReader();
+          reader.onload = function(e) {
+             var img = new Image(); img.onload = function() {
+               var canvas = document.createElement('canvas'); var w = img.width, h = img.height; var MAX = 480; 
+               if (w > h) { if (w > MAX) { h *= MAX / w; w = MAX; } } else { if (h > MAX) { w *= MAX / h; h = MAX; } }
+               canvas.width = w; canvas.height = h; canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+               uploadedPhotos.push({ name: file.name, base64: canvas.toDataURL('image/jpeg', 0.50) });
+               processedCount++; txtSubmit.innerText = 'MEMPROSES ' + processedCount + '/' + files.length + '...'; processNextPhoto(index + 1);
+             }; img.src = e.target.result;
+          }; reader.readAsDataURL(file);
+      } processNextPhoto(0); document.getElementById('FOTO_KAMERA').value = ''; document.getElementById('FOTO_FILE').value = ''; 
+    }
+
+    function renderPhotoPreviews() {
+       var container = document.getElementById('FOTO_PREVIEW_CONTAINER'); container.innerHTML = '';
+       if(existingPhotosStr) {
+          var urls = existingPhotosStr.split(',');
+          for(var i=0; i<urls.length; i++) {
+             var u = urls[i].trim(); if(!u) continue;
+             container.innerHTML += '<div class="relative inline-block"><div class="h-24 w-24 bg-slate-100 rounded-lg border-2 border-slate-200 flex flex-col items-center justify-center text-slate-400 text-xs font-bold p-2 text-center shadow-sm"><i class="fa-solid fa-cloud-arrow-up text-xl mb-1 text-[#0D9488]"></i>Drive '+(i+1)+'</div><a href="'+u+'" target="_blank" class="absolute bottom-1 left-1 right-1 bg-white hover:bg-[#0D9488] hover:text-white text-[#0D9488] text-[0.6rem] py-1 rounded text-center font-black shadow transition-colors">Buka</a><button type="button" onclick="removeExistingPhoto('+i+')" class="absolute -top-2 -right-2 bg-red-500 hover:bg-red-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs shadow-md transition-colors"><i class="fa-solid fa-times"></i></button></div>';
+          }
+       }
+       for(var j=0; j<uploadedPhotos.length; j++) {
+          container.innerHTML += '<div class="relative inline-block"><img src="'+uploadedPhotos[j].base64+'" class="h-24 w-24 object-cover rounded-lg border-2 border-blue-400 shadow-sm"><button type="button" onclick="removeUploadedPhoto('+j+')" class="absolute -top-2 -right-2 bg-red-500 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs shadow-md"><i class="fa-solid fa-times"></i></button></div>';
+       }
+    }
+    function removeUploadedPhoto(idx) { uploadedPhotos.splice(idx, 1); renderPhotoPreviews(); markFormDirtyIfNeeded(); }
+    function removeExistingPhoto(idx) { var urls = existingPhotosStr.split(','); urls.splice(idx, 1); existingPhotosStr = urls.join(','); renderPhotoPreviews(); markFormDirtyIfNeeded(); }
+    function clearPhoto() { uploadedPhotos = []; existingPhotosStr = ''; renderPhotoPreviews(); }
+
+    function sanitizeHTML(str) { return String(str||'').replace(/[&<>"']/g, function(m){ return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[m]; }); }
+    
+    function onTanggalMulaiChange() { var mulai = document.getElementById('TANGGAL_MULAI').value, selesai = document.getElementById('TANGGAL_SELESAI'), hint = document.getElementById('hintTanggalSelesai'); if (mulai) { selesai.setAttribute('min', mulai); hint.innerText = 'Batas min: ' + mulai; if (selesai.value && selesai.value < mulai) selesai.value = ''; } else { selesai.removeAttribute('min'); hint.innerText = ''; } markFormDirtyIfNeeded(); }
+    function onTanggalSelesaiChange() { var mulai = document.getElementById('TANGGAL_MULAI').value, selesai = document.getElementById('TANGGAL_SELESAI'); if (mulai && selesai.value && selesai.value < mulai) { showToast('Tanggal Selesai tidak boleh mendahului Tanggal Mulai.', 'error'); selesai.value = ''; } markFormDirtyIfNeeded(); }
+
+    function toggleMobileMenu() { var p = document.getElementById('mobileMenuPanel'), b = document.getElementById('btnHamburger'), i = document.getElementById('hamburgerIcon'); var o = p.classList.toggle('open'); b.setAttribute('aria-expanded', o); i.className = o ? 'fa-solid fa-times text-lg' : 'fa-solid fa-bars text-lg'; }
+    function closeMobileMenu() { document.getElementById('mobileMenuPanel').classList.remove('open'); document.getElementById('btnHamburger').setAttribute('aria-expanded', 'false'); document.getElementById('hamburgerIcon').className = 'fa-solid fa-bars text-lg'; }
+    function mobileNavTo(id) { closeMobileMenu(); safeSwitchTab(id); }
+
+    function isFormFilled() {
+      var idRowEl = document.getElementById('ID_ROW'); if (idRowEl && idRowEl.value !== '') return true;
+      var fields = ['ZONA_LAYANAN','TIPE_ASET','KODE_ASET','TANGGAL_MULAI','JAM_MULAI','TANGGAL_SELESAI','JAM_SELESAI','TINGKAT_DAMPAK','LOKASI_DETAIL','KETERANGAN','INFORMASI_TAMBAHAN','KATEGORI_PENYEBAB','UNIT_TIM','TINDAK_LANJUT'];
+      for(var i=0; i<fields.length; i++) { var el = document.getElementById(fields[i]); if(el && el.value !== '') return true; }
+      var koorEl = document.getElementById('KOORDINAT'); if (koorEl && koorEl.value !== '') return true;
+      if (uploadedPhotos.length > 0) return true; return false;
+    }
+    function markFormDirtyIfNeeded() { formDirty = isFormFilled(); }
+    
+    function safeSwitchTab(id) { var vf = document.getElementById('view-form'); if (vf && !vf.classList.contains('hidden') && id !== 'form' && isFormFilled()) { askConfirmExit(function() { batalEdit(); switchTab(id); }); return; } batalEdit(); switchTab(id); }
+    function goBack() { if (isFormFilled()) { askConfirmExit(function() { batalEdit(); switchTab('table'); }); return; } batalEdit(); switchTab('table'); }
+    
+    function switchTab(id) {
+      var tabs = ['dashboard', 'table', 'form'];
+      for (var i = 0; i < tabs.length; i++) { var t = tabs[i]; var viewEl = document.getElementById('view-' + t); if(viewEl) viewEl.classList.add('hidden'); var tabEl = document.getElementById('tab-' + t); if(tabEl) tabEl.classList.remove('active'); var mtabEl = document.getElementById('mtab-' + t); if(mtabEl) mtabEl.classList.remove('ring-[#FBBF24]'); }
+      var targetView = document.getElementById('view-' + id); if(targetView) targetView.classList.remove('hidden'); var targetTab = document.getElementById('tab-' + id); if(targetTab) targetTab.classList.add('active'); var targetMtab = document.getElementById('mtab-' + id); if(targetMtab) targetMtab.classList.add('ring-[#FBBF24]'); window.scrollTo(0, 0);
+    }
+    
+    window.addEventListener('beforeunload', function(e) { var vf = document.getElementById('view-form'); if(vf && !vf.classList.contains('hidden') && isFormFilled()) { e.preventDefault(); e.returnValue=''; return ''; } });
+    function toggleAdvancedFilters() { var a = document.getElementById('advancedFilters'), b = document.getElementById('btnToggleFilters'); if (a && a.classList.contains('open')) { a.classList.remove('open'); if(b) b.setAttribute('aria-expanded', 'false'); } else if(a) { a.classList.add('open'); if(b) b.setAttribute('aria-expanded', 'true'); } }
+
+    function loadData() {
+      var cl = document.getElementById('card-list'); if (cl) cl.innerHTML = '<div class="col-span-full text-center py-16"><div class="loader loader-dark mb-3"></div><br><span class="text-slate-400 text-sm font-bold">Menarik Data dari Database (Drive)...</span></div>';
+      try { if (typeof google !== 'undefined') { 
+          google.script.run.withSuccessHandler(processInitialData).withFailureHandler(function(e) { showToast('Gagal menarik data (Error Jaringan).', 'error'); }).getData(); 
+      } } catch (err) { showToast('Error eksekusi di browser.', 'error'); }
+    }
+    
+    function processInitialData(rawRes) {
+      var data = parseRes(rawRes);
+      if (data && data.success === false) { showToast('Server Error: ' + data.message, 'error'); return; }
+      globalData = (data && data.data && Array.isArray(data.data)) ? data.data.slice() : [];
+      
+      // URUTKAN BERDASARKAN TANGGAL MULAI DAN JAM MULAI TERBARU (DESCENDING)
+      globalData.sort(function(a, b) {
+        var dateA = new Date((a.TANGGAL_MULAI || '1970-01-01') + 'T' + (a.JAM_MULAI || '00:00') + ':00');
+        var dateB = new Date((b.TANGGAL_MULAI || '1970-01-01') + 'T' + (b.JAM_MULAI || '00:00') + ':00');
+        return dateB - dateA;
+      });
+
+      var units = []; var penys = []; var tahuns = [];
+      for(var i=0; i<globalData.length; i++) {
+        if(globalData[i].UNIT_TIM && units.indexOf(globalData[i].UNIT_TIM) === -1) units.push(globalData[i].UNIT_TIM);
+        if(globalData[i].ZONA_LAYANAN && penys.indexOf(globalData[i].ZONA_LAYANAN) === -1) penys.push(globalData[i].ZONA_LAYANAN);
+        var tgl = globalData[i].TANGGAL_MULAI; if(tgl && tgl.length >= 4) { var y = tgl.substring(0,4); if(tahuns.indexOf(y) === -1) tahuns.push(y); }
+      }
+      populateSelect('filterUnit', units.sort()); populateSelect('filterZona', penys.sort()); populateSelect('filterTahun', tahuns.sort().reverse());
+      updateDashboardCards(); updateRecentList(); updateCharts(); applyFilters(); if(currentPage === 1) showToast('Data berhasil dimuat.', 'info');
+    }
+    
+    function populateSelect(id, values) { var s = document.getElementById(id); if (!s) return; s.innerHTML = '<option value="">Semua ' + id.replace('filter', '') + '</option>'; for(var i=0; i<values.length; i++) { var o = document.createElement('option'); o.value = sanitizeHTML(values[i]); o.textContent = sanitizeHTML(values[i]); s.appendChild(o); } }
+    function updateDashboardCards() { var st = document.getElementById('stat-total'); if(st) st.innerText = globalData.length; }
+    
+    function updateRecentList() {
+      var list = document.getElementById('recent-list'); if(!list) return; list.innerHTML = ''; var recent = globalData.slice(0, 6);
+      if (recent.length === 0) { list.innerHTML = '<li class="p-8 text-sm text-slate-400 font-bold text-center">Belum ada catatan insiden.</li>'; return; }
+      for(var i=0; i<recent.length; i++) { var r = recent[i]; list.innerHTML += '<li class="p-5 hover:bg-slate-50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4"><div class="min-w-0"><p class="font-black text-slate-800 text-base truncate">' + sanitizeHTML(r.ZONA_LAYANAN || '-') + ' <span class="text-[0.65rem] font-bold text-slate-400 ml-2 bg-slate-100 px-2 py-1 rounded">' + sanitizeHTML(r.TANGGAL_MULAI) + '</span></p><p class="text-slate-500 text-xs mt-1 font-bold truncate max-w-full">' + sanitizeHTML(r.KATEGORI_PENYEBAB) + ' &bull; ' + sanitizeHTML(r.UNIT_TIM) + '</p></div></li>'; }
+    }
+
+    function debounceSearch() { clearTimeout(searchTimeout); searchTimeout = setTimeout(applyFilters, 300); }
+    
+    function applyFilters() {
+      var s = document.getElementById('filterSearch') ? document.getElementById('filterSearch').value.toLowerCase() : '';
+      var elU = document.getElementById('filterUnit'); var fU = elU ? elU.value : '';
+      var elP = document.getElementById('filterZona'); var fP = elP ? elP.value : '';
+      var elK = document.getElementById('filterPenyebab'); var fK = elK ? elK.value : '';
+      var elBulan = document.getElementById('filterBulan'); var fB = elBulan ? elBulan.value : '';
+      var elTahun = document.getElementById('filterTahun'); var fT = elTahun ? elTahun.value : '';
+
+      currentData = globalData.filter(function(r) {
+        var matchSearch = false; var keys = Object.keys(r);
+        for(var i=0; i<keys.length; i++) { var val = r[keys[i]]; if (val !== null && val !== undefined && val.toString().toLowerCase().indexOf(s) !== -1) { matchSearch = true; break; } }
+        var matchU = !fU || r.UNIT_TIM === fU; var matchP = !fP || r.ZONA_LAYANAN === fP; var matchK = !fK || r.KATEGORI_PENYEBAB === fK;
+        var tgl = r.TANGGAL_MULAI || ''; var rowTahun = tgl.length >= 4 ? tgl.substring(0, 4) : ''; var rowBulan = tgl.length >= 7 ? tgl.substring(5, 7) : '';
+        var matchBulan = !fB || rowBulan === fB; var matchTahun = !fT || rowTahun === fT;
+        return matchSearch && matchU && matchP && matchK && matchBulan && matchTahun;
+      });
+      currentPage = 1; renderTable(); batalBulk(); 
+    }
+    
+    function changePage(dir) { currentPage += dir; renderTable(); var vt = document.getElementById('view-table'); if(vt) vt.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+
+    function renderTable() {
+      var list = document.getElementById('card-list'); if(!list) return; list.innerHTML = ''; var tr = currentData.length;
+      if (tr === 0) { 
+        list.innerHTML = '<div class="col-span-full text-center py-16 text-sm font-bold text-slate-400 bg-white rounded-xl border border-dashed border-gray-300 shadow-sm">Tidak ada data.</div>'; 
+        if(document.getElementById('table-info')) document.getElementById('table-info').innerText = '0 data'; 
+        if(document.getElementById('pageInfo')) document.getElementById('pageInfo').innerText = '1 / 1'; 
+        if(document.getElementById('btnPrev')) document.getElementById('btnPrev').disabled = true; 
+        if(document.getElementById('btnNext')) document.getElementById('btnNext').disabled = true; 
+        return; 
+      }
+      var tp = Math.ceil(tr / rowsPerPage); if (currentPage > tp) currentPage = tp; if (currentPage < 1) currentPage = 1;
+      var si = (currentPage - 1) * rowsPerPage, ei = si + rowsPerPage;
+      
+      if(document.getElementById('table-info')) document.getElementById('table-info').innerText = 'Menampilkan ' + (si + 1) + ' - ' + Math.min(ei, tr) + ' dari ' + tr + ' data.';
+      if(document.getElementById('pageInfo')) document.getElementById('pageInfo').innerText = currentPage + ' / ' + tp; 
+      if(document.getElementById('btnPrev')) document.getElementById('btnPrev').disabled = (currentPage === 1); 
+      if(document.getElementById('btnNext')) document.getElementById('btnNext').disabled = (currentPage === tp);
+
+      var fragment = document.createDocumentFragment(); var sliceData = currentData.slice(si, ei);
+      for(var i=0; i<sliceData.length; i++) {
+        var row = sliceData[i]; 
+        
+        var durStyle = (row.DURASI_DOWNTIME && row.DURASI_DOWNTIME.indexOf('Jam') !== -1) ? 'text-orange-500 bg-orange-50' : 'text-[#0D9488] bg-blue-50';
+        if (row.DURASI_DOWNTIME && row.DURASI_DOWNTIME.indexOf('Auto-Recover') !== -1) durStyle = 'text-emerald-600 bg-emerald-50';
+        
+        var fotoBtn = '';
+        if (row.FOTO) { var urls = row.FOTO.split(','); var count = urls.filter(Boolean).length; if (count > 0) fotoBtn = '<button onclick="openDetailModal(\'' + row.ID_ROW + '\')" class="block w-full text-center bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2 rounded-lg mt-3 text-xs transition"><i class="fa-solid fa-images text-blue-500 mr-1"></i> ' + count + ' Lampiran Foto</button>'; }
+        var mapInfo = row.KOORDINAT ? '<p class="text-[0.65rem] font-bold text-gray-500 mt-2 flex items-center"><i class="fa-solid fa-location-dot text-red-400 mr-1"></i> ' + sanitizeHTML(row.KOORDINAT) + '</p>' : '';
+        
+        var cbHtml = '<div class="absolute top-4 right-4 z-10"><input type="checkbox" class="bulk-cb w-5 h-5 rounded cursor-pointer accent-[#0D9488]" value="' + row.ID_ROW + '" onchange="toggleBulkAction()"></div>';
+
+        var card = document.createElement('div'); card.className = 'relative bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-all p-5 flex flex-col h-full hover:border-[#0D9488]/30';
+        card.innerHTML = cbHtml + '<div class="flex items-start justify-between gap-3 mb-4 pr-8"><div class="min-w-0 flex-grow"><h3 class="font-black text-slate-900 text-lg leading-tight truncate">' + sanitizeHTML(row.ZONA_LAYANAN || '-') + '</h3><p class="text-[0.7rem] font-bold text-slate-400 mt-1 flex gap-2 items-center"><span><i class="fa-regular fa-calendar mr-1"></i>' + sanitizeHTML(row.TANGGAL_MULAI || '-') + '</span><span class="text-[#ED1C24] bg-red-50 px-1.5 py-0.5 rounded"><i class="fa-regular fa-clock"></i> ' + sanitizeHTML(row.JAM_MULAI || '') + '</span></p></div><div class="bg-slate-50 text-slate-400 text-[0.65rem] font-black px-2 py-1 rounded-lg border">#' + (si + i + 1) + '</div></div><div class="grid grid-cols-2 gap-2 mb-2 flex-grow"><div class="bg-slate-50 rounded-lg p-3 border border-slate-100"><p class="text-[0.62rem] font-black text-slate-400 uppercase">Durasi</p><p class="text-xs font-bold ' + durStyle + ' px-1 rounded inline-block mt-1">' + sanitizeHTML(row.DURASI_DOWNTIME || '-') + '</p></div><div class="bg-slate-50 rounded-lg p-3 border border-slate-100"><p class="text-[0.62rem] font-black text-slate-400 uppercase">Penyebab</p><p class="text-xs font-black text-slate-700 truncate mt-1">' + sanitizeHTML(row.KATEGORI_PENYEBAB || '-') + '</p></div><div class="bg-slate-50 rounded-lg p-3 border border-slate-100 col-span-2"><p class="text-[0.62rem] font-black text-slate-400 uppercase">Unit</p><p class="text-xs font-bold text-[#0D9488] truncate mt-1"><i class="fa-solid fa-building mr-1"></i>' + sanitizeHTML(row.UNIT_TIM || '-') + '</p></div></div>' + mapInfo + ' ' + fotoBtn + '<div class="flex gap-2 pt-4 border-t border-slate-100 mt-auto"><button onclick="openDetailModal(\'' + row.ID_ROW + '\')" class="flex-1 bg-slate-50 hover:bg-[#0D9488] text-slate-600 hover:text-white font-black py-2.5 rounded-xl text-xs transition border border-slate-100 shadow-sm"><i class="fa-solid fa-eye"></i> Detail Lengkap</button><button onclick="editData(\'' + row.ID_ROW + '\')" class="bg-blue-50 hover:bg-[#0D9488] text-[#0D9488] hover:text-white font-black px-3.5 rounded-xl text-xs transition shadow-sm" title="Edit"><i class="fa-solid fa-pen"></i></button><button onclick="hapusData(\'' + row.ID_ROW + '\')" class="bg-red-50 hover:bg-[#ED1C24] text-[#ED1C24] hover:text-white font-black px-3.5 rounded-xl text-xs transition shadow-sm" title="Hapus"><i class="fa-solid fa-trash"></i></button></div>'; 
+        fragment.appendChild(card); 
+      }
+      list.appendChild(fragment); 
+    }
+
+    function openDetailModal(id) {
+      detailModalRowId = id; var r = null; for(var i=0; i<globalData.length; i++){ if(globalData[i].ID_ROW === id) { r = globalData[i]; break; } }
+      if (!r) return;
+      
+      var body = document.getElementById('detailModalBody'); body.innerHTML = '';
+      var fields = [ { k: 'ZONA_LAYANAN', l: 'Zona Layanan' }, { k: 'TANGGAL_MULAI', l: 'Tgl Mulai' }, { k: 'JAM_MULAI', l: 'Jam Mulai' }, { k: 'TANGGAL_SELESAI', l: 'Tgl Selesai' }, { k: 'JAM_SELESAI', l: 'Jam Selesai' }, { k: 'DURASI_DOWNTIME', l: 'Durasi' }, { k: 'KATEGORI_PENYEBAB', l: 'Kategori' }, { k: 'UNIT_TIM', l: 'Tim' }, { k: 'TIPE_ASET', l: 'Tipe Aset' }, { k: 'KODE_ASET', l: 'Kode Aset' }, { k: 'TINGKAT_DAMPAK', l: 'Dampak' }, { k: 'LOKASI_DETAIL', l: 'Lokasi Detail' }, { k: 'KOORDINAT', l: 'Koordinat' }, { k: 'KETERANGAN', l: 'Keterangan' }, { k: 'INFORMASI_TAMBAHAN', l: 'Info Tambahan' }, { k: 'TINDAK_LANJUT', l: 'Tindak Lanjut' } ];
+      
+      var html = '';
+      for(var j=0; j<fields.length; j++) {
+         var val = r[fields[j].k] || '-';
+         html += '<div class="bg-white p-3 sm:p-4 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-center min-h-[4rem]"><p class="text-[0.65rem] font-black text-slate-400 uppercase tracking-wider mb-1.5">' + fields[j].l + '</p><p class="text-xs sm:text-sm font-bold text-slate-800 break-words">' + sanitizeHTML(val) + '</p></div>';
+      }
+      
+      if(r.FOTO) {
+         var urls = r.FOTO.split(','); var fotoHtml = '<div class="col-span-full mt-2"><p class="text-[0.65rem] font-black text-slate-400 uppercase tracking-wider mb-2">Foto Lampiran</p><div class="flex flex-wrap gap-2">';
+         for(var u=0; u<urls.length; u++) {
+            var urlT = urls[u].trim();
+            if(urlT) { fotoHtml += '<a href="' + urlT + '" target="_blank" class="bg-white hover:bg-[#0D9488] text-[#0D9488] hover:text-white border-2 border-blue-100 hover:border-transparent px-4 py-2.5 rounded-xl font-black text-xs transition-all flex items-center gap-2 shadow-sm"><i class="fa-solid fa-up-right-from-square text-sm"></i> Lihat Foto ' + (u+1) + '</a>'; }
+         } fotoHtml += '</div></div>'; html += fotoHtml;
+      }
+      body.innerHTML = html; document.getElementById('detailModal').classList.remove('hidden');
+    }
+    
+    function closeDetailModal() { document.getElementById('detailModal').classList.add('hidden'); detailModalRowId = null; }
+    function editFromDetail() { if(!detailModalRowId) return; var id = detailModalRowId; closeDetailModal(); editData(id); }
+    function deleteFromDetail() { if(!detailModalRowId) return; var id = detailModalRowId; closeDetailModal(); hapusData(id); }
+
+    function handleFormSubmit(e) {
+      e.preventDefault();
+      
+      
+      var f = document.getElementById('gangguanForm'); var formElements = f.elements; var fd = {};
+      for(var i = 0; i < formElements.length; i++){ var item = formElements.item(i); if (item.name) fd[item.name] = item.value; }
+      
+      if (fd.TANGGAL_MULAI && fd.TANGGAL_SELESAI && fd.TANGGAL_SELESAI < fd.TANGGAL_MULAI) { showToast('Tanggal Selesai Invalid.', 'error'); return; }
+      fd.DURASI_DOWNTIME = hitungDurasi(fd.TANGGAL_MULAI, fd.JAM_MULAI, fd.TANGGAL_SELESAI, fd.JAM_SELESAI);
+      fd.FOTO = existingPhotosStr; fd.FOTO_ARRAY = JSON.stringify(uploadedPhotos);
+      
+      var btn = document.getElementById('btnSubmit'), oriText = document.getElementById('txtSubmit').innerText;
+      btn.disabled = true; btn.innerHTML = '<div class="loader mr-2 border-white border-t-white"></div> <span class="text-xs sm:text-sm">PROSES SIMPAN...</span>'; 
+      var isUpdate = !!fd.ID_ROW; formDirty = false;
+      
+      if (typeof google !== 'undefined') {
+        google.script.run.withSuccessHandler(function(rawRes) {
+          var res = parseRes(rawRes);
+          btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-save text-lg"></i> <span id="txtSubmit">' + oriText + '</span>';
+          if (res.success) { showToast(isUpdate ? 'Data diperbarui!' : 'Tersimpan!', 'success'); batalEdit(); switchTab('table'); loadData(); } else { showToast(res.message, 'error'); }
+        }).withFailureHandler(function(err) { 
+            showToast('Gagal terhubung ke server/Drive. Pastikan internet stabil.', 'error'); 
+            btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-save text-lg"></i> <span id="txtSubmit">' + oriText + '</span>'; 
+        }).saveData(fd);
+      }
+    }
+
+    function editData(id) {
+      var r = null; for(var i=0; i<globalData.length; i++){ if(globalData[i].ID_ROW === id) { r = globalData[i]; break; } }
+      if (!r) return; document.getElementById('ID_ROW').value = r.ID_ROW;
+      var fields = ['ZONA_LAYANAN','TIPE_ASET','KODE_ASET','TANGGAL_MULAI','JAM_MULAI','TANGGAL_SELESAI','JAM_SELESAI','TINGKAT_DAMPAK','LOKASI_DETAIL','KETERANGAN','KATEGORI_PENYEBAB','UNIT_TIM','TINDAK_LANJUT','INFORMASI_TAMBAHAN','KOORDINAT'];
+      for(var j=0; j<fields.length; j++) { var f = fields[j]; var el = document.getElementById(f); if (el) el.value = r[f] || ''; }
+      var pd = document.getElementById('TANGGAL_MULAI').value, nm = document.getElementById('TANGGAL_SELESAI'), hnt = document.getElementById('hintTanggalSelesai');
+      if (pd) { nm.setAttribute('min', pd); hnt.innerText = 'Batas: ' + pd; } else { nm.removeAttribute('min'); hnt.innerText = ''; }
+      document.getElementById('formTitle').innerText = 'Modifikasi Data Laporan'; document.getElementById('txtSubmit').innerText = 'UPDATE ARSIP';
+      existingPhotosStr = r.FOTO || ''; uploadedPhotos = []; renderPhotoPreviews(); formDirty = true; switchTab('form');
+    }
+    
+    function batalEdit() {
+      var form = document.getElementById('gangguanForm'); if(form) form.reset(); 
+      if(document.getElementById('ID_ROW')) document.getElementById('ID_ROW').value='';
+      var nm = document.getElementById('TANGGAL_SELESAI'); if(nm) nm.removeAttribute('min'); var hint = document.getElementById('hintTanggalSelesai'); if(hint) hint.innerText='';
+      clearPhoto(); 
+      if(document.getElementById('formTitle')) document.getElementById('formTitle').innerText='Input Laporan Baru'; if(document.getElementById('txtSubmit')) document.getElementById('txtSubmit').innerText='Simpan Laporan'; 
+      formDirty=false;
+    }
+    
+    function hapusData(id) {
+      document.getElementById('confirmModalTitle').innerText = 'Hapus Permanen?'; document.getElementById('confirmModalDesc').innerText = 'Data akan hilang selamanya beserta foto (masuk Trash).'; document.getElementById('confirmModalYesBtn').innerText = 'Ya, Hapus';
+      pendingExitAction = function() {
+        resetConfirmModalToDefault();
+        if (typeof google !== 'undefined') google.script.run.withSuccessHandler(function(rawRes) {
+          var res = parseRes(rawRes);
+          if (res.success) { 
+              var newData = []; for(var i=0; i<globalData.length; i++) { if(globalData[i].ID_ROW !== id) newData.push(globalData[i]); }
+              globalData = newData; updateDashboardCards(); updateRecentList(); updateCharts(); applyFilters(); showToast('Dihapus!', 'success'); 
+          } else { showToast(res.message, 'error'); }
+        }).deleteData(id);
+      }; document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function drawChart(id, t, lbl, dArr, col) { 
+      if(typeof Chart === 'undefined') return; 
+      var ctx = document.getElementById(id); if(charts[id]) charts[id].destroy(); 
+      var cOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { family: "'Inter'", weight: 'bold', size: 10 } } } } };
+      if (t === 'bar') { cOptions.plugins.legend.display = false; cOptions.scales = { y: { beginAtZero: true, ticks: { precision: 0 } } }; }
+      charts[id] = new Chart(ctx, { type: t, data: { labels: lbl, datasets: [{ data: dArr, backgroundColor: col, borderWidth: 2, borderColor: '#fff' }] }, options: cOptions }); 
+    }
+    
+    function updateCharts() {
+      if(typeof Chart === 'undefined') { setTimeout(updateCharts, 150); return; }
+      var cb = function(k) { var m = {}; for(var i=0; i<globalData.length; i++){ var d = globalData[i]; if(d[k]) m[d[k]] = (m[d[k]]||0)+1; } return m; };
+      var un = cb('UNIT_TIM'); var unKeys = Object.keys(un); var unVals = []; for(var i=0; i<unKeys.length; i++) unVals.push(un[unKeys[i]]);
+      var elU = document.getElementById('typeUnit'); drawChart('chartUnit', elU ? elU.value : 'bar', unKeys, unVals, '#0D9488');
+      
+      var pb = cb('KATEGORI_PENYEBAB'); var pt = ['#0D9488','#10b981','#f59e0b','#EF4444','#8B5CF6','#EC4899','#14B8A6']; 
+      var pbKeys = Object.keys(pb); var pbVals = []; var pbCols = [];
+      for(var i=0; i<pbKeys.length; i++) { pbVals.push(pb[pbKeys[i]]); pbCols.push(pt[i%pt.length]); }
+      var elP = document.getElementById('typePenyebab'); var typeP = elP ? elP.value : 'bar'; drawChart('chartPenyebab', typeP, pbKeys, pbVals, pbCols);
+    }
+    
+    function downloadPDF() {
+      if (currentData.length === 0) { showToast('Kosong!', 'error'); return; } if (typeof window.jspdf === 'undefined') { setTimeout(downloadPDF, 400); return; }
+      var jsPDF = window.jspdf.jsPDF; var doc = new jsPDF('l', 'pt', 'a4'); doc.setFontSize(16); doc.text("Laporan Rekap Insiden Operasional", 40, 40); doc.setFontSize(10); doc.text("Dicetak: " + new Date().toLocaleString('id-ID'), 40, 60);
+      var bodyData = []; for(var i=0; i<currentData.length; i++) { var r = currentData[i]; bodyData.push([i+1, r.DURASI_DOWNTIME||'-', r.ZONA_LAYANAN||'-', (r.TANGGAL_MULAI||'-')+' '+(r.JAM_MULAI||''), (r.TANGGAL_SELESAI||'-')+' '+(r.JAM_SELESAI||''), r.KATEGORI_PENYEBAB||'-', r.UNIT_TIM||'-']); }
+      doc.autoTable({ head: [["NO","DURASI","ZONA","MULAI","SELESAI","KATEGORI","TIM"]], body: bodyData, startY: 80, styles: { fontSize: 8 }, headStyles: { fillColor: [13, 148, 136] } }); doc.save("Laporan_PDF.pdf"); showToast('PDF Diunduh.', 'success');
+    }
+    
+    function downloadCSV() {
+      if (currentData.length === 0) return; 
+      var h = ["ID_ROW", "TIMESTAMP", "ZONA_LAYANAN", "TIPE_ASET", "KODE_ASET", "TANGGAL_MULAI", "JAM_MULAI", "TANGGAL_SELESAI", "JAM_SELESAI", "DURASI_DOWNTIME", "TINGKAT_DAMPAK", "LOKASI_DETAIL", "KETERANGAN", "INFORMASI_TAMBAHAN", "KATEGORI_PENYEBAB", "UNIT_TIM", "TINDAK_LANJUT", "KOORDINAT", "FOTO"];
+      var r = [h.join(';')]; 
+      for(var i=0; i<currentData.length; i++) { var d = currentData[i]; var rowArr = []; for(var j=0; j<h.length; j++) { var k = h[j]; rowArr.push('"' + (d[k]||'').toString().replace(/"/g, '""') + '"'); } r.push(rowArr.join(';')); }
+      var a = document.createElement('a'); a.href = window.URL.createObjectURL(new Blob([r.join('\n')], { type: 'text/csv' })); a.download = 'Laporan_CSV.csv'; a.click(); showToast('CSV Diunduh.', 'success');
+    }
+
+    document.addEventListener('input', function(e) { if (e.target.closest('#gangguanForm')) markFormDirtyIfNeeded(); });
+    document.addEventListener("DOMContentLoaded", function() { loadData(); });
+  </script>
+</body>
+</html>
